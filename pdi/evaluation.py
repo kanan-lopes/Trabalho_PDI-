@@ -1,6 +1,6 @@
 """Avaliação retomável. SQLite é a fonte das exportações CSV."""
 import gc
-import fcntl
+import portalocker
 import json
 import platform
 import sqlite3
@@ -76,19 +76,23 @@ def init_db(db, run):
     """)
     saved = db.execute("SELECT payload FROM run WHERE id=1").fetchone()
     if saved and signature(json.loads(saved[0])) != signature(run):
-        raise ValueError("Configuração, manifesto ou runtime divergem. Use outra pasta de resultados.")
+        raise ValueError(
+            "Configuração, manifesto ou runtime divergem. Use outra pasta de resultados.")
     with db:
-        db.execute("INSERT OR IGNORE INTO run VALUES (1, ?)", (json.dumps(run),))
+        db.execute("INSERT OR IGNORE INTO run VALUES (1, ?)",
+                   (json.dumps(run),))
 
 
 def model_status(db, model):
-    saved = db.execute("SELECT payload FROM models WHERE name=?", (model,)).fetchone()
+    saved = db.execute(
+        "SELECT payload FROM models WHERE name=?", (model,)).fetchone()
     return json.loads(saved[0]) if saved else {}
 
 
 def save_status(db, model, info):
     with db:
-        db.execute("INSERT OR REPLACE INTO models VALUES (?, ?)", (model, json.dumps(info)))
+        db.execute("INSERT OR REPLACE INTO models VALUES (?, ?)",
+                   (model, json.dumps(info)))
 
 
 def execute_model(db, jobs, rows, config, device, model, retry_errors):
@@ -98,10 +102,12 @@ def execute_model(db, jobs, rows, config, device, model, retry_errors):
     load_s = perf_counter() - started
     saved = model_status(db, model)
     if saved.get("revision") and saved["revision"] != detector.revision:
-        raise ValueError(f"Pesos de {model} mudaram. Use outro diretório de resultados.")
+        raise ValueError(
+            f"Pesos de {model} mudaram. Use outro diretório de resultados.")
     if model == "cnn" and (detector.training["generator"] != config["data"]["train_generator"]
                            or detector.training["identity"] != training_identity(rows)):
-        raise ValueError("O checkpoint CNN foi treinado em outra divisão. Treine novamente.")
+        raise ValueError(
+            "O checkpoint CNN foi treinado em outra divisão. Treine novamente.")
     info = dict(revision=detector.revision, load_s=load_s, state="in_progress",
                 expected=len(jobs), training=getattr(detector, "training", None),
                 architecture=getattr(detector, "architecture", "resnet18"),
@@ -120,17 +126,19 @@ def execute_model(db, jobs, rows, config, device, model, retry_errors):
         warmups = config["evaluation"]["warmup"]
         for i in range(warmups):
             row, _, kind, level = todo[i % len(todo)]
-            detector.predict(degrade(load_image(root / row["path"]), kind, level))
+            detector.predict(
+                degrade(load_image(root / row["path"]), kind, level))
     save_status(db, model, info)
     for row, protocol, kind, intensity in todo:
         result = {key: row[key] for key in ("dataset", "image_id", "path", "label", "generator",
-                                           "width", "height")}
+                                            "width", "height")}
         result.update(protocol=protocol, model=model, device=str(device), revision=detector.revision,
                       degradation=kind, intensity=intensity)
         try:
             image = degrade(load_image(root / row["path"]), kind, intensity)
             prediction = detector.predict(image)
-            result.update(asdict(prediction), status="ok" if prediction.prediction else "invalid")
+            result.update(asdict(prediction),
+                          status="ok" if prediction.prediction else "invalid")
         except (OSError, RuntimeError, ValueError, MemoryError, Image.DecompressionBombError) as exc:
             result.update(status="error", error=f"{type(exc).__name__}: {exc}")
         if result["status"] == "error" and device.type == "cuda":
@@ -153,10 +161,12 @@ def export(db, out):
     predictions = (json.loads(payload) for (payload,) in db.execute(
         "SELECT payload FROM predictions ORDER BY model, image_id, degradation, intensity"))
     write_csv(out / "csv/predictions.csv", FIELDS, predictions)
-    run = json.loads(db.execute("SELECT payload FROM run WHERE id=1").fetchone()[0])
+    run = json.loads(db.execute(
+        "SELECT payload FROM run WHERE id=1").fetchone()[0])
     run["models"] = {model: json.loads(data) for model, data in db.execute(
         "SELECT name, payload FROM models ORDER BY name")}
-    (out / "run.json").write_text(json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8")
+    (out / "run.json").write_text(json.dumps(run,
+                                             indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def evaluate(config, models, retry_errors=False):
@@ -174,9 +184,12 @@ def evaluate(config, models, retry_errors=False):
     with (out / ".evaluation.lock").open("a") as lock, closing(
             sqlite3.connect(out / "run.sqlite3")) as db:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise RuntimeError(f"Já há uma avaliação em andamento em {out}.") from exc
+            portalocker.lock(
+                lock, portalocker.LOCK_EX | portalocker.LOCK_NB
+            )
+        except portalocker.exceptions.LockException as exc:
+            raise RuntimeError(
+                f"Já há uma avaliação em andamento em {out}.") from exc
         init_db(db, metadata(config, device))
         try:
             for model in models:
@@ -189,7 +202,8 @@ def evaluate(config, models, retry_errors=False):
                     failed.append(model)
                 if failure is not None:
                     previous = model_status(db, model)
-                    save_status(db, model, {**previous, "state": "blocked", "error": failure})
+                    save_status(
+                        db, model, {**previous, "state": "blocked", "error": failure})
                     print(f"{model}: {failure}", flush=True)
                 gc.collect()
                 if device.type == "cuda":

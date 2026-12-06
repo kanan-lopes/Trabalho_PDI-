@@ -1,0 +1,12 @@
+extends: default.yaml
+data:
+  manifest: data/manifests/pilot.csv
+  train_per_class: 20
+  validation_per_class: 10
+  test_per_class: 20
+cnn:
+  checkpoint: checkpoints/resnet18_pilot.pt
+  epochs: 2
+evaluation:
+  output: results/pilot
+  bootstrap: 100
