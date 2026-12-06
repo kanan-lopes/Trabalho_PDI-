@@ -1,0 +1,16 @@
+extends: default.yaml
+
+data:
+  root: data/raw/genimage_ampliado
+  manifest: data/manifests/ampliado.csv
+  train_per_class: 128
+  validation_per_class: 32
+  test_per_class: 64
+
+cnn:
+  checkpoint: checkpoints/resnet18_ampliado.pt
+  epochs: 5
+
+evaluation:
+  output: results/ampliado
+  bootstrap: 1000

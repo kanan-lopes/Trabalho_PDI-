@@ -8,3 +8,8 @@ checkpoints/
 .cache/
 *.safetensors
 *.pth
+# Arquivos temporários e datasets compactados
+/a.out
+/ampliado_colab.zip
+/genimage_pilot.zip
+.ipynb_checkpoints/
