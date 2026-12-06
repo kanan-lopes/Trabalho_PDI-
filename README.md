@@ -1,80 +1,174 @@
-# Forense de imagens geradas por IA · UFOP
+# Detecção de imagens geradas por IA — ResNet18 × Qwen2.5-VL
 
-Projeto de Processamento Digital de Imagens. Avalia se um modelo generativo de visão-linguagem mantém o desempenho ao classificar imagens submetidas a compressão JPEG ou desfoque gaussiano. Compara suas respostas, generalização para geradores reservados e custo de inferência com uma ResNet18.
+**Trabalho de Processamento Digital de Imagens · UFOP**
 
-O detector principal é **Qwen2.5-VL-3B-Instruct zero-shot**. A **ResNet18** recebe supervisão sobre a amostra de treino. O **SmolVLM-256M-Instruct** é uma alternativa generativa explícita para máquinas com menos memória e gera uma execução separada. Veja o [protocolo](docs/methodology.md), as [execuções registradas](docs/experiments.md), as [referências para a revisão](docs/references.md) e o [roteiro de demonstração](docs/demo_guide.md).
+Este projeto investiga a detecção de imagens geradas por inteligência artificial e a **robustez dos classificadores à compressão JPEG e ao desfoque gaussiano**. Comparamos duas abordagens:
 
-## Instalação
+- **ResNet18 (CNN):** rede convolucional inicializada com pesos do ImageNet e ajustada para distinguir fotografias reais (`REAL`) de imagens sintéticas (`FAKE`).
+- **Qwen2.5-VL-3B-Instruct (VLM):** modelo de visão-linguagem avaliado em regime *zero-shot*, sem treinamento adicional para a tarefa, com instrução fixa para responder `REAL` ou `FAKE`.
 
-Use Linux e Python 3.11 ou 3.12. O modo de desenvolvimento foi verificado no Debian 13, Python 3.12, com quatro threads de CPU. A CNN e as rotinas de dados, métricas e relatórios funcionam em CPU. Para Qwen em lote unitário, é recomendável uma GPU CUDA com pelo menos 12 GiB de VRAM e folga para o processor e o cache. Em CPU o adaptador usa FP32 e a execução pode ser lenta. Reserve espaço para o cache dos pesos e a amostra local do dataset.
+O estudo utiliza uma amostra do **[GenImage](https://github.com/GenImage-Dataset/GenImage)**, com imagens dos subconjuntos **Stable Diffusion V1.4** e **Midjourney**. Foram realizados um experimento piloto e um **experimento ampliado concluído**. Os resultados abaixo se referem ao experimento ampliado; **não é necessário treinar modelos ou executar inferências para consultar a demonstração e as análises salvas**.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchvision==0.23.0
-python -m pip install -r requirements.txt
+## Estado do projeto
+
+| Etapa | Situação |
+| --- | --- |
+| Preparação e validação do GenImage | Concluída |
+| Experimento piloto | Concluído |
+| Treinamento ampliado da ResNet18 | Concluído — 5 épocas, checkpoint selecionado na época 2 |
+| Avaliação ampliada da ResNet18 e do Qwen | Concluída — 1.152 inferências por modelo |
+| Relatórios e comparação dos modelos | Concluídos |
+| Notebook de execução e análise | Organizado em `PDI_Execucao_VLM.ipynb` |
+| Demonstração de resultados registrados | Disponível em `demo_resultados.py` |
+
+**Total do experimento ampliado: 2.304 inferências, sem erros de processamento nem respostas inválidas.** O treinamento da CNN foi feito localmente; as avaliações comparativas foram executadas no Google Colab com GPU Tesla T4.
+
+## Resultados principais
+
+### Imagens originais
+
+Cada subconjunto de teste possui **128 imagens**, sendo 64 reais e 64 geradas por IA.
+
+| Subconjunto de teste | Modelo | Acurácia | Precisão FAKE | Recall FAKE | F1 FAKE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Stable Diffusion V1.4 | **ResNet18** | **76,56%** | 79,31% | 71,88% | **75,41%** |
+| Stable Diffusion V1.4 | Qwen2.5-VL | 60,16% | 88,24% | 23,44% | 37,04% |
+| Midjourney | **ResNet18** | **66,41%** | 71,43% | 54,69% | **61,95%** |
+| Midjourney | Qwen2.5-VL | 57,81% | 72,73% | 25,00% | 37,21% |
+
+### Robustez e custo computacional
+
+- No Stable Diffusion V1.4, com **desfoque gaussiano de 3,0 px**, a ResNet18 obteve **78,13%** de acurácia; o Qwen, **46,09%**.
+- Nas imagens originais do mesmo subconjunto, o tempo médio de inferência medido foi de aproximadamente **4,40 ms** para a ResNet18 e **1.905 ms** para o Qwen, no ambiente de avaliação registrado.
+- A ResNet18 apresentou maior acurácia e F1-score nos dois subconjuntos avaliados. O VLM apresentou **baixa sensibilidade à classe FAKE** neste protocolo.
+
+**Interpretação:** esses resultados descrevem **esta amostra e esta configuração experimental**. Não demonstram superioridade geral de CNNs sobre VLMs: a ResNet18 foi ajustada com exemplos rotulados, enquanto o Qwen operou em *zero-shot*. Os tempos registrados não incluem necessariamente todo o processamento de uma aplicação ponta a ponta. Como o cálculo adicional de escores do VLM foi desativado (`vlm.scores: false`), a ROC-AUC do Qwen não foi calculada.
+
+Os resultados completos, incluindo JPEG nas qualidades **95, 75, 50 e 30**, desfoque de **0,5, 1,5 e 3,0 px**, matrizes de confusão, divergências e intervalos de confiança, estão nos relatórios e no notebook.
+
+## Início rápido: demonstração sem GPU
+
+A maneira mais simples de mostrar o trabalho ao grupo ou ao professor é executar a **demonstração das predições já registradas**. Ela não baixa pesos, não treina modelos e **não classifica novas imagens**.
+
+São necessários:
+
+1. `demo_resultados.py`, na raiz do repositório;
+2. `resultados_ampliado.zip`, também na raiz, ou a pasta de resultados extraída.
+
+> O arquivo `resultados_ampliado.zip` contém os relatórios e as predições registrados. **Não confundir** com `ampliado_colab.zip`, usado para transportar imagens e checkpoint ao Colab. Se o ZIP de resultados não estiver no repositório, obtenha-o na pasta compartilhada do projeto.
+
+No terminal do VS Code (PowerShell), com o Python disponível:
+
+```powershell
+python -m pip install gradio==5.49.1 pandas Pillow
+python demo_resultados.py --check --data resultados_ampliado.zip
+python demo_resultados.py --data resultados_ampliado.zip
 ```
 
-Para CUDA 12.8, substitua a URL do índice do PyTorch por `https://download.pytorch.org/whl/cu128` se a GPU e o driver forem compatíveis. Use `device: auto`, `cpu` ou, por exemplo, `cuda:0` no YAML. Em caso de memória insuficiente no VLM, ajuste `vlm.max_pixels` ou rode a variante SmolVLM em um diretório próprio. Alterar a resolução muda o protocolo e deve ser registrado nos resultados.
+Abra **http://127.0.0.1:7860** no navegador.
 
-## Validação local em CPU
+A interface permite escolher o subconjunto, a condição de avaliação e o ID de uma imagem de teste; consultar a **predição já salva de cada modelo**; visualizar métricas e examinar painéis qualitativos. As condições degradadas foram avaliadas somente no subconjunto Stable Diffusion V1.4, conforme o protocolo experimental.
 
-```bash
-python scripts/prepare_data.py --mode smoke
-python scripts/train_cnn.py --mode smoke
-python scripts/run_experiments.py --mode smoke --model cnn
-python scripts/generate_report.py --mode smoke
-python -m pytest tests/
-python app.py --mode smoke
-```
+## Notebook e relatórios
 
-O smoke cria figuras geométricas determinísticas em `data/smoke`. Os rótulos exercitam o pipeline e identificam classes artificiais de desenvolvimento. A interface e as figuras geradas sinalizam esse modo. Para exercitar também o VLM nesse protocolo, execute o mesmo comando com `--model vlm` após disponibilizar os pesos.
+- **`PDI_Execucao_VLM.ipynb`** — registro do trabalho no Google Colab, com preparação do ambiente, execução do piloto e do experimento ampliado e células finais de análise. **Não use “Executar tudo”** apenas para consultar gráficos, pois algumas células acionam treinamento ou inferências. Execute somente as células de análise, apontando para os resultados já salvos.
+- **`resultados_ampliado.zip`** — saída completa da execução ampliada, incluindo o banco SQLite, metadados, CSVs, figuras e exemplos.
+- **`data/manifests/ampliado.csv`** — manifesto com as 576 imagens selecionadas, IDs, classes, divisões e hashes; as imagens em si não são necessárias para visualizar a análise ou a demonstração de resultados.
 
-## Preparar o GenImage
-
-Obtenha apenas os subconjuntos dos geradores escolhidos pelos links do [projeto GenImage](https://github.com/GenImage-Dataset/GenImage/blob/main/Readme.md). Leia os [termos do dataset](https://github.com/GenImage-Dataset/GenImage/blob/main/License), baseados em CC BY-NC-SA 4.0 com termos adicionais, e respeite os termos dos arquivos de origem. O projeto lê a amostra local. A configuração inicial espera esta estrutura:
-
-```text
-data/raw/genimage/
-├── Stable Diffusion V1.4/
-│   ├── train/{ai,nature}/
-│   └── val/{ai,nature}/
-└── Midjourney/
-    └── val/{ai,nature}/
-```
-
-Cada nome em `data.train_generator` e `data.test_generators` corresponde ao nome da pasta logo abaixo de `data.root`. Ajuste as cotas por classe à amostra habilitada. Para categorias ou IDs de origem conhecidos, informe `data.metadata` no YAML. O CSV de metadados usa `path,source_id,category`, com caminho relativo à raiz dos dados e barra `/`. Campos desconhecidos ficam vazios. Use uma taxonomia uniforme e `category_match: true` para selecionar fotos e sintéticas da mesma categoria dentro de cada split. Um ID de origem informado deve identificar um conteúdo compartilhado entre arquivos e será deduplicado globalmente.
-
-## Treinar, avaliar e exportar
-
-```bash
-python scripts/prepare_data.py --config configs/default.yaml
-python scripts/train_cnn.py --config configs/default.yaml
-python scripts/run_experiments.py --config configs/default.yaml
-python scripts/generate_report.py --config configs/default.yaml
-python app.py --config configs/default.yaml
-```
-
-Use `--model cnn` ou `--model vlm` para carregar um único detector por processo. As predições são gravadas por imagem e condição em SQLite. Reexecute com a mesma configuração e pesos para retomar. Use `--retry-errors` para repetir itens que falharam. Use outro `evaluation.output` quando mudar a configuração, o manifesto, as dependências ou o código de inferência. Rode o relatório depois que a avaliação terminar. O banco e `run.json` registram predições, progresso, falhas, revisões e versões.
-
-Os pesos ImageNet iniciais da CNN vêm do espelho oficial do PyTorch. Para o VLM, `vlm.model` aceita o ID do modelo no Hub ou uma pasta local com pesos `safetensors` e configuração completa do model card/processor. Com acesso ao Hub, defina `vlm.revision` como o commit escolhido para futuras reproduções. Para execução offline use a pasta local ou o cache pré-carregado com `vlm.local_only: true`. Resultados do SmolVLM usam a mesma amostra e o mesmo checkpoint da CNN. Para executar essa variante, use `configs/smolvlm.yaml` ao rodar a avaliação e o relatório.
-
-## Estrutura e saídas
+Principais arquivos dentro do ZIP de resultados:
 
 | Caminho | Conteúdo |
 | --- | --- |
-| `configs/` | Parâmetros científicos, perfil smoke e variante SmolVLM |
-| `pdi/` | Dados, degradações, inferência, treino, métricas, avaliação e relatório |
-| `scripts/` | Comandos para preparar, treinar, avaliar e exportar |
-| `app.py` | Demonstração Gradio com comparação e interpretação opcional |
-| `tests/` | Testes automatizados |
-| `results/<execução>/run.json` | Parâmetros, dispositivos, revisões, versões e estado |
-| `results/<execução>/csv/` | Predições, métricas, tempos, erros e exemplos |
-| `results/<execução>/figures/` | Gráficos PNG e PDF |
-| `results/<execução>/examples/` | Painéis qualitativos PNG e PDF |
+| `run.json` | Configuração, ambiente, versões, revisões e estados de execução |
+| `run.sqlite3` | Registro das predições, usado para retomada e auditoria |
+| `csv/summary.csv` | Acurácia, precisão, recall, F1, ROC-AUC quando disponível e intervalos |
+| `csv/predictions.csv` | Predições individuais por modelo, imagem e condição |
+| `csv/comparison.csv` | Comparação pareada entre CNN e VLM |
+| `csv/paired_disagreements.csv` | Casos em que os modelos discordaram |
+| `csv/timings.csv` | Medidas de tempo e custo computacional |
+| `figures/` | Gráficos de resultados e robustez |
+| `examples/` | Exemplos qualitativos com imagens originais e degradadas |
 
-Por padrão a interface escuta localmente na porta 7860. Consulte o [roteiro técnico](docs/demo_guide.md). Imagens, pesos, resultados, cache e ambiente virtual ficam fora do Git.
+## Protocolo experimental
 
-## Limitações da validação atual
+### Composição da amostra ampliada
 
-O ambiente validou treinamento e inferência da CNN, as degradações, métricas e interface com dados artificiais. O GenImage não estava disponível localmente, e a política de rede retornou HTTP 403 ao buscar o Qwen no Hugging Face. Os testes exercitam geração e pontuação com pesos pequenos de teste. A execução com pesos distribuídos de Qwen ou SmolVLM e a comparação científica permanecem pendentes. A filtragem de quase duplicatas tem sensibilidade limitada a alterações como recortes e rotações. Confira os [critérios e decisões metodológicas](docs/methodology.md).
+| Subconjunto | REAL | FAKE | Total |
+| --- | ---: | ---: | ---: |
+| Treinamento — Stable Diffusion V1.4 | 128 | 128 | 256 |
+| Validação interna — Stable Diffusion V1.4 | 32 | 32 | 64 |
+| Teste — Stable Diffusion V1.4 | 64 | 64 | 128 |
+| Teste — Midjourney | 64 | 64 | 128 |
+| **Total** | **288** | **288** | **576** |
+
+A CNN foi treinada apenas com o subconjunto de treinamento de Stable Diffusion V1.4. O Midjourney ficou reservado para a avaliação de generalização.
+
+- **Protocolo A:** classificar imagens originais do Stable Diffusion V1.4.
+- **Protocolo B:** testar generalização em imagens originais do Midjourney.
+- **Protocolo C:** repetir o teste de Stable Diffusion V1.4 com quatro níveis de JPEG e três níveis de desfoque. Cada degradação parte da imagem original.
+
+Foram usadas **256 imagens de teste distintas**; a aplicação das degradações gerou **1.152 condições avaliadas por modelo**. A semente de seleção foi 42 e o manifesto aplica verificações de duplicação exata e perceptual. A ResNet18 recebeu cinco épocas de ajuste com seleção do melhor checkpoint pela perda de validação. O Qwen utilizou resposta textual determinística (`REAL`/`FAKE`) e não recebeu ajuste fino.
+
+O método e suas limitações são detalhados em [docs/methodology.md](docs/methodology.md). O arquivo [docs/experiments.md](docs/experiments.md) documenta a definição original dos protocolos; para **os números efetivamente obtidos**, consulte o ZIP de resultados ampliados e o notebook.
+
+## Estrutura do repositório
+
+```text
+Trabalho_PDI-/
+├── app.py                           # Inferência ao vivo (exige modelos e dados)
+├── demo_resultados.py               # Demonstração offline dos resultados gravados
+├── PDI_Execucao_VLM.ipynb           # Execução e análise no Colab
+├── resultados_ampliado.zip          # Relatório compactado, se disponibilizado
+├── configs/
+│   ├── ampliado.yaml                # Perfil do experimento ampliado
+│   ├── default.yaml
+│   └── pilot.yaml
+├── data/
+│   └── manifests/ampliado.csv       # Manifesto (se versionado explicitamente)
+├── pdi/                             # Implementação dos detectores e métricas
+├── scripts/                         # Download, preparo, treino, avaliação e relatórios
+├── docs/                            # Metodologia, referências e documentação
+├── tests/                           # Testes automatizados
+└── requirements.txt
+```
+
+**Dados brutos, pesos dos modelos, caches e ambientes virtuais não são necessários para a demonstração offline** e não devem ser adicionados indiscriminadamente ao Git. No `.gitignore` original, as pastas `data/`, `results/` e `checkpoints/` são ignoradas; para versionar apenas `data/manifests/ampliado.csv`, use `git add -f data/manifests/ampliado.csv`.
+
+## Reprodução opcional dos experimentos
+
+O projeto inclui os scripts para reexecutar a pesquisa, mas **essa etapa já foi concluída** e não é necessária para consultar os resultados publicados. Uma reprodução exige obter a amostra local, o checkpoint da CNN e os pesos oficiais do Qwen, além de dependências compatíveis e GPU com memória suficiente para o VLM.
+
+A configuração ampliada utiliza `data/raw/genimage_ampliado/`, `data/manifests/ampliado.csv` e `checkpoints/resnet18_ampliado.pt`. A preparação da amostra foi feita com `scripts/download_genimage_ampliado.py` e `scripts/prepare_data.py`; o arquivo `scripts/empacotar_ampliado.py` foi utilizado para transportar os dados ao Colab.
+
+Para quem pretende reproduzir todo o fluxo, os pontos de entrada são:
+
+```bash
+python scripts/prepare_data.py --config configs/ampliado.yaml
+python scripts/train_cnn.py --config configs/ampliado.yaml
+python scripts/run_experiments.py --config configs/ampliado.yaml --model cnn
+python scripts/run_experiments.py --config configs/ampliado.yaml --model vlm
+python scripts/generate_report.py --config configs/ampliado.yaml
+```
+
+**Atenção:** os comandos acima podem modificar resultados, treinar novamente a CNN e realizar novas inferências. Não os execute para apenas abrir o notebook ou a demonstração. A execução efetiva no Colab utilizou configuração própria (`ampliado_colab.yaml`) e saída `results/ampliado_colab`.
+
+A interface original de **inferência ao vivo** continua disponível em `app.py`, mas, diferentemente de `demo_resultados.py`, exige os pesos dos detectores e ambiente adequado:
+
+```bash
+python app.py --config configs/ampliado.yaml
+```
+
+## Limitações e uso responsável
+
+- Amostra restrita a dois subconjuntos do GenImage e a 576 imagens; o estudo não mede desempenho em todos os geradores ou imagens da internet.
+- O treinamento supervisionado da CNN e a avaliação *zero-shot* do VLM são regimes diferentes; as conclusões não devem ser generalizadas a todas as CNNs e VLMs.
+- Não houve controle de categorias semânticas equivalentes entre as classes, e a filtragem perceptual não elimina todas as possíveis semelhanças ou contaminações.
+- O experimento ampliado reaproveitou parte das imagens do piloto; portanto, não constitui teste inteiramente independente das análises exploratórias anteriores.
+- A demonstração não determina a autenticidade de imagens externas: apenas apresenta as **predições efetivamente registradas** para os exemplos avaliados. A classe `REAL` ou `FAKE` vem do conjunto de dados.
+- Não foram executados testes científicos com a variante opcional **SmolVLM**; sua presença no código não deve ser confundida com um resultado experimental.
+
+As imagens e seus derivados estão sujeitos aos termos do [GenImage](https://github.com/GenImage-Dataset/GenImage) e das fontes originais. Verifique permissões antes de redistribuir publicamente ZIPs que incluam imagens ou painéis ilustrativos. Para o trabalho em grupo, é possível compartilhar o arquivo completo em uma pasta do Google Drive e manter no Git apenas o código, o manifesto e os resultados cujo compartilhamento esteja autorizado.
+
+---
+
+**Estado final:** desenvolvimento, experimento piloto, experimento ampliado, análise e demonstração offline concluídos. A redação acadêmica e a apresentação podem ser finalizadas com os resultados já produzidos, **sem novos treinamentos ou inferências**.
