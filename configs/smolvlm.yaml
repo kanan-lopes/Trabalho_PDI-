@@ -1,0 +1,6 @@
+extends: default.yaml
+device: cpu
+vlm:
+  model: HuggingFaceTB/SmolVLM-256M-Instruct
+evaluation:
+  output: results/experiment_smolvlm

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ufop-pdi-forense"
+version = "0.1.0"
+requires-python = ">=3.11,<3.14"
+
+[tool.setuptools]
+packages = ["pdi"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
