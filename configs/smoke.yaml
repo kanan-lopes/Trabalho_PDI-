@@ -1,0 +1,18 @@
+extends: default.yaml
+device: cpu
+data:
+  root: data/smoke
+  manifest: data/manifests/smoke.csv
+  train_generator: formas_a
+  test_generators: [formas_b]
+  train_per_class: 8
+  validation_per_class: 4
+  test_per_class: 4
+cnn:
+  checkpoint: checkpoints/resnet18_smoke.pt
+  image_size: 160
+  epochs: 1
+  batch_size: 4
+evaluation:
+  output: results/smoke
+  bootstrap: 100

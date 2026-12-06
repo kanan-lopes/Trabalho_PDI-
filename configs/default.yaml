@@ -1,0 +1,37 @@
+seed: 42
+device: auto
+cpu_threads: 4
+data:
+  root: data/raw/genimage
+  manifest: data/manifests/genimage.csv
+  metadata: null
+  train_generator: 'Stable Diffusion V1.4'
+  test_generators: ['Midjourney']
+  train_per_class: 256
+  validation_per_class: 64
+  test_per_class: 100
+  category_match: false
+  near_duplicate_distance: 4
+cnn:
+  checkpoint: checkpoints/resnet18.pt
+  pretrained: true
+  image_size: 224
+  epochs: 5
+  batch_size: 16
+  lr: 0.0001
+vlm:
+  model: Qwen/Qwen2.5-VL-3B-Instruct
+  revision: null
+  local_only: false
+  max_pixels: 401408
+  max_new_tokens: 8
+  scores: true
+evaluation:
+  output: results/experiment
+  degradation:
+    jpeg: [95, 75, 50, 30]
+    blur: [0.5, 1.5, 3.0]
+  warmup: 1
+  bootstrap: 1000
+demo:
+  port: 7860
